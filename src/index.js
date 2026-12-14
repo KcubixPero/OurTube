@@ -1,8 +1,9 @@
 import dotenv from "dotenv";
-import app from "./app.js";
-import connectDB from "./db/index.js";
 
 dotenv.config();
+
+const { default: app } = await import("./app.js");
+const { default: connectDB } = await import("./db/index.js");
 
 connectDB()
     .then(() => {

@@ -1,10 +1,13 @@
+
 import {asyncHandler} from '../utils/asyncHandler.js';
 import {ApiError} from '../utils/ApiError.js';
 import {User} from '../models/user.model.js';
 import {uploadOnCloudinary} from '../utils/cloudinary.js';
 import {ApiResponse} from '../utils/ApiResponse.js';
+import fs from 'fs';
 
 const registerUser = asyncHandler(async (req, res) => {
+    try {
     // Your registration logic here
     // 1)Get user details from frontend
     // 2)Validate user details(Not empty)
@@ -22,7 +25,9 @@ const registerUser = asyncHandler(async (req, res) => {
         throw new ApiError(400, "All fields are required");
     }
 
-    const userExists = await User.findOne({$or: [{username}, {email}]});
+    const userExists = await User.findOne(
+        {$or: [{username}, {email}]
+    });
     
     if(userExists) {
         throw new ApiError(409, "User already exists");
@@ -61,6 +66,21 @@ const registerUser = asyncHandler(async (req, res) => {
     return res.status(201).json(
         new ApiResponse(200, "User registered successfully", createdUser)
     )
+
+    } finally {
+        // Delete locally saved temporary files
+        const files = [
+            req.files?.avatar?.[0]?.path,
+            req.files?.coverImage?.[0]?.path
+        ];
+
+        files.forEach((file) => {
+            if (file && fs.existsSync(file)) {
+                fs.unlinkSync(file);
+                console.log("Temporary file deleted:", file);
+            }
+        });
+    }
 });
 
 
