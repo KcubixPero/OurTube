@@ -1,8 +1,8 @@
 import {asyncHandler} from '../utils/asyncHandler.js';
 import {ApiError} from '../utils/ApiError.js';
 import {User} from '../models/user.model.js';
-import {uploadOnCloudinary} from '../utils/cloudinary.js';
 import {ApiResponse} from '../utils/ApiResponse.js';
+import {uploadOnCloudinary, deleteFromCloudinary} from '../utils/cloudinary.js';
 import jwt from 'jsonwebtoken';
 import fs from 'fs';
 
@@ -279,11 +279,13 @@ const updateCredentials = asyncHandler(async (req, res) => {
 });
 
 const updateAvatar = asyncHandler(async (req, res) => {
-    const avatarLocalPath = req.files?.path;
-    
+    const avatarLocalPath = req.files?.avatar?.[0]?.path;
+
     if(!avatarLocalPath){
         throw new ApiError(400, "Avatar image is required");
     }
+
+    const oldAvatarPublicId = (await User.findById(req.user?._id)).avatarPublicId;
 
     const avatar = await uploadOnCloudinary(avatarLocalPath);
 
@@ -291,15 +293,20 @@ const updateAvatar = asyncHandler(async (req, res) => {
         throw new ApiError(400, "Failed to upload avatar image");
     }
 
-    await User.findByIdAndUpdate(
+    const user = await User.findByIdAndUpdate(
         req.user?._id,
         {
             $set: {
-                avatar: avatar.url
+                avatar: avatar.url,
+                avatarPublicId: avatar.public_id
             }
         },
         {new: true}
     ).select("-password -refreshToken");
+
+    if(oldAvatarPublicId) {
+        await deleteFromCloudinary(oldAvatarPublicId);
+    }
 
     return res
     .status(200)
@@ -311,11 +318,13 @@ const updateAvatar = asyncHandler(async (req, res) => {
 });
 
 const updateCoverImage = asyncHandler(async (req, res) => {
-    const coverImageLocalPath = req.files?.path;
+    const coverImageLocalPath = req.files?.coverImage?.[0]?.path
     
     if(!coverImageLocalPath){
         throw new ApiError(400, "Cover image is required");
     }
+
+    const oldCoverImagePublicId = (await User.findById(req.user?._id)).coverImagePublicId;
 
     const coverImage = await uploadOnCloudinary(coverImageLocalPath);
 
@@ -323,15 +332,20 @@ const updateCoverImage = asyncHandler(async (req, res) => {
         throw new ApiError(400, "Failed to upload cover image");
     }
 
-    await User.findByIdAndUpdate(
+    const user = await User.findByIdAndUpdate(
         req.user?._id,
         {
             $set: {
-                coverImage: coverImage.url
+                coverImage: coverImage.url,
+                coverImagePublicId: coverImage.public_id
             }
         },
         {new: true}
     ).select("-password -refreshToken");
+
+    if(oldCoverImagePublicId) {
+        await deleteFromCloudinary(oldCoverImagePublicId);
+    }
 
     return res
     .status(200)
@@ -342,5 +356,118 @@ const updateCoverImage = asyncHandler(async (req, res) => {
     );
 });
 
+const getUserChannelProfie = asyncHandler(async (req, res) => {
+    const {username} = req.params;
+
+    if(!username){
+        throw new ApiError(400, "Username is required");
+    }
+
+    const channel = User.aggregate([{
+        $match: {
+            username: username.toLowerCase()
+        },
+        $lookup: {
+            from: "subscriptions",
+            localField: "_id",
+            foreignField: "channel",
+            as: "subscribers"
+        },
+        $lookup: {
+            from: "subscriptions",
+            localField: "_id",
+            foreignField: "subscriber",
+            as: "subscribedTo"
+        },
+        $addFields: {
+            subscribersCount: {
+                $size: "$subscribers"
+            },
+            subscribedToCount: {
+                $size: "$subscribedTo"
+            },
+            isSubscribed: {
+                if: {$in: [req.user?._id, "$subscribers.subscriber"]},
+                then: true ,
+                else: false
+            }
+        },
+        $project:{
+            username: 1,
+            fullName: 1,
+            subscribersCount: 1,
+            subscribedToCount: 1,
+            isSubscribed: 1,
+            avatar: 1,
+            coverImage: 1,
+            createdAt: 1,
+        }
+    }])
+
+    if(!channel?.length){
+        throw new ApiError(404, "Channel not found");
+    }
+
+    return res
+    .status(200)
+    .json(
+        new ApiResponse(
+            200, channel[0], "Channel profile retrieved successfully" 
+            //channel[0] because aggregate returns an array of results, channel[0] is the first result which is the channel profile
+            //if we retured channel, it would return an array of results which will look like this: [{channel profile}], but we want to return just the channel profile object, so we return channel[0]
+        )
+    );
+});
+
+const getWatchHistory = asyncHandler(async (req, res) => {
+    const user = await User.aggregate([
+        {
+            $match: {
+                _id: new mongoose.Types.ObjectId(req.user?._id)
+            },
+            $lookup: {
+                from: "videos",
+                localField: "watchHistory",
+                foreignField: "_id",
+                as: "watchHistory", 
+                pipeline: [
+                    {
+                        $lookup: {
+                            from: "users",
+                            localField: "owner",
+                            foreignField: "_id",
+                            as: "owner",
+                            pipeline: [
+                                {
+                                    $project: {
+                                        username: 1,
+                                        fullName: 1,
+                                        avatar: 1
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    {
+                        $addFields: {
+                            owner: {
+                                $first: "$owner"
+                            }
+                        }
+                    } 
+                ]
+
+            }
+        }])
+
+    return res
+    .status(200)
+    .json(
+        new ApiResponse(
+            200, user[0].watchHistory, "Watch history retrieved successfully"
+        )
+    );
+});
+
 export {registerUser, loginUser, logoutUser, refreshAcessToken, changePassword, getCurrentUser, 
-        updateCredentials, updateAvatar ,updateCoverImage};
+        updateCredentials, updateAvatar ,updateCoverImage, getUserChannelProfie, getWatchHistory};
