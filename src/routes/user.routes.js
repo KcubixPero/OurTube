@@ -23,5 +23,12 @@ router.route("/login").post(loginUser);
 
 router.route("/logout").post(verifyJWT, logoutUser);
 router.route("/refresh-token").post(refreshAcessToken);
+router.route("/change-password").patch(verifyJWT, changePassword);
+router.route("/current-user").get(verifyJWT, getCurrentUser);
+router.route("/update-credentials").patch(verifyJWT,updateCredentials);
+router.route("/change-avatar").patch(verifyJWT, upload.single("avatar"), changeAvatar);
+router.route("/change-cover-image").patch(verifyJWT, upload.single("coverImage"), changeCoverImage);
+router.route("/c/:username").get(verifyJWT, getUserChannelProfie);
+router.route("/history").get(verifyJWT, getWatchHistory);
 
 export default router
