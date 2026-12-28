@@ -13,7 +13,7 @@ const generateAccessAndRefreshTokens = async (userId) => {
         const refreshToken = user.generateRefreshToken();
 
         user.refreshToken = refreshToken; //Put the refresh token in the database
-        await user.save({validBeforeSave: false}); //Save it in the database and dont validate so fields like password not required
+        await user.save({validateBeforeSave: false}); //Save it in the database and dont validate so fields like password not required
 
         return {accessToken, refreshToken};
 
@@ -24,7 +24,6 @@ const generateAccessAndRefreshTokens = async (userId) => {
 
 const registerUser = asyncHandler(async (req, res) => {
     try {
-    // Your registration logic here
     // 1)Get user details from frontend
     // 2)Validate user details(Not empty)
     // 3)Check if user already exists: username, email
@@ -35,7 +34,6 @@ const registerUser = asyncHandler(async (req, res) => {
     // 8)Return response to frontend
 
     const {username, email, fullName, password} = req.body;
-    console.log("EMAIL: ", email);
 
     if(!username || !email || !fullName || !password) {
         throw new ApiError(400, "All fields are required");

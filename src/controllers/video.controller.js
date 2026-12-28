@@ -1,0 +1,279 @@
+import {asyncHandler} from '../utils/asyncHandler.js';
+import {ApiError} from '../utils/ApiError.js';
+import {Video} from '../models/video.model.js';
+import {ApiResponse} from '../utils/ApiResponse.js';
+import {uploadOnCloudinary, deleteFromCloudinary} from '../utils/cloudinary.js';
+import jwt from 'jsonwebtoken';
+import fs from 'fs';
+
+const publishVideo = asyncHandler(async (req, res) => {
+    // 1)Get video details 
+    // 2)Check for the details
+    // 3)Upload video and thumbnail url to cloudinary
+    // 4)Create video object and save it to database
+    // 5)Return response to frontend
+
+    const { title, description, isPublished } = req.body;
+
+    if (!title?.trim() || !description?.trim()) {
+        throw new ApiError(400, "Title and description are required");
+    }
+
+    const videoLocalPath = req.files?.videoFile?.[0]?.path;
+    const thumbnailLocalPath = req.files?.thumbnail?.[0]?.path;
+
+    if (!videoLocalPath) {
+        throw new ApiError(400, "Video is required");
+    }
+
+    if (!thumbnailLocalPath) {
+        throw new ApiError(400, "Thumbnail is required");
+    }
+
+    const videoFile = await uploadOnCloudinary(videoLocalPath);
+    const thumbnail = await uploadOnCloudinary(thumbnailLocalPath);
+
+    if (!videoFile) {
+        throw new ApiError(500, "Failed to upload video");
+    }
+
+    if (!thumbnail) {
+        throw new ApiError(500, "Failed to upload thumbnail");
+    }
+
+    const video = await Video.create({
+        videoFile: videoFile.url,
+        thumbnail: thumbnail.url,
+        title,
+        description,
+        duration: videoFile.duration,
+        views: 0,
+        isPublished: isPublished ?? false,
+        owner: req.user._id
+    });
+
+    if (!video) {
+        throw new ApiError(500, "Failed to save video");
+    }
+
+    return res.status(200).json(
+        new ApiResponse(
+            200,
+            video,
+            "Video uploaded successfully!"
+        )
+    );
+});
+
+const getVideoById = asyncHandler(async (req, res) => {
+
+    // 1) Validate video ID
+    // 2) Fetch video from database
+    // 3) Check access permissions for unpublished videos
+    // Published videos are accessible to everyone.
+    // Unpublished videos are accessible only to their owner.
+    // 4) Return video details
+
+    const { videoId } = req.params;
+
+    if (!videoId) {
+        throw new ApiError(400, "Video ID is missing");
+    }
+
+    const video = await Video.findById(videoId);
+
+    if (!video) {
+        throw new ApiError(404, "Video does not exist");
+    }
+
+    if (!video.isPublished) {
+        if (!req.user || !video.owner.equals(req.user._id)) {
+            throw new ApiError(403, "Access denied for the video");
+        }
+    }
+
+    return res.status(200).json(
+        new ApiResponse(
+            200,
+            video,
+            "Video fetched successfully"
+        )
+    );
+});
+
+const getAllVideos = asyncHandler(async(req,res) => {
+    // 1) Fetch all published videos
+    // 2) Populate owner details
+    // 3) Return API response
+
+    const videos = await Video.find({ isPublished: true }).populate("owner", "username fullName avatar");
+
+    return res.
+    status(200).json(
+        new ApiResponse(
+            200,
+            videos,
+            "Fetched all published videos"
+        )
+    );
+});
+
+const updateVideo = asyncHandler(async(req,res) => {
+    // 1. Extract videoId from req.params and validate it.
+    // 2. Extract title and description from req.body.
+    // 3. Check that at least one field is provided for updating.
+    // 4. Find the video in MongoDB using findById().
+    // 5. Check whether the video exists; if not, throw a 404 error.
+    // 6. Verify that the logged-in user owns the video; otherwise, throw a 403 error.
+    // 7. Create an updateFields object and add only the provided, non-empty fields.
+    // 8. Update the video using findByIdAndUpdate(), with new: true and runValidators: true.
+    // 9. Return the updated video with a success response.
+
+    const {videoId} = req.params;
+
+    if (!videoId) {
+        throw new ApiError(400, "Video ID is missing");
+    }
+
+    const {title, description} = req.body;
+
+    if(!(title?.trim() || description?.trim())){
+        throw new ApiError(400, "You need to update atleast one field");
+    }
+
+    const video = await Video.findById(videoId);
+
+    if (!video) {
+        throw new ApiError(404, "Video does not exist");
+    }
+
+    if (!video.owner.equals(req.user._id)) {
+        throw new ApiError(403, "You are not authorized to update this video");
+    }
+
+    const updateFields = {};
+
+    if (title?.trim()) 
+        updateFields.title = title.trim();
+
+    if (description?.trim()) 
+        updateFields.description = description.trim();
+
+    const updatedVideo = await Video.findByIdAndUpdate(
+            videoId,
+            {
+                $set: updateFields
+            },
+            {
+                new: true,
+                runValidators: true
+            }
+        );     
+
+    return res
+    .status(200)
+    .json(
+        new ApiResponse(
+            200, updatedVideo, "Video details updated successfully"
+        )
+    );
+});
+
+const deleteVideo = asyncHandler(async (req, res) => {
+    // 1. Extract videoId from req.params and validate it.
+    // 2. Find the video in the database.
+    // 3. Check whether the video exists.
+    // 4. Verify that the logged-in user owns the video.
+    // 5. Extract the Cloudinary public IDs for the video and thumbnail.
+    // 6. Delete both assets from Cloudinary.
+    // 7. Delete the video document from MongoDB.
+    // 8. Return the deleted video with a success response.
+
+    const {videoId} = req.params;
+
+    if (!videoId) {
+        throw new ApiError(400, "Video ID is missing");
+    }
+
+    const video = await Video.findById(videoId);
+
+    if (!video) {
+        throw new ApiError(404, "Video does not exist");
+    }
+
+    if (!video.owner.equals(req.user._id)) {
+        throw new ApiError(403, "Access denied: You are not allowed to delete this video");
+    }
+
+    // These fields should contain Cloudinary public IDs.
+    const videoPublicId = video.videoFile;
+    const thumbnailPublicId = video.thumbnail;
+
+    const videoDeleted = await deleteFromCloudinary(videoPublicId, "video");
+    const thumbnailDeleted = await deleteFromCloudinary(thumbnailPublicId, "image");
+
+    if (!videoDeleted) {
+        throw new ApiError(500, "Failed to delete the video from Cloudinary");
+    }
+
+    if (!thumbnailDeleted) {
+        throw new ApiError(500, "Failed to delete the thumbnail from Cloudinary");
+    }
+
+    const deletedVideo = await Video.findByIdAndDelete(videoId);
+
+    if (!deletedVideo) {
+        throw new ApiError(500, "Something went wrong while deleting the video");
+    }
+
+    return res.status(200).json(
+        new ApiResponse(
+            200,
+            deletedVideo,
+            "Video deleted successfully"
+        )
+    );
+});
+
+const togglePublishStatus = asyncHandler(async (req, res) => {
+    // 1. Extract videoId from req.params and validate it.
+    // 2. Find the video in the database.
+    // 3. Check whether the video exists.
+    // 4. Verify that the logged-in user owns the video.
+    // 5. Reverse the current isPublished value.
+    // 6. Save the updated video document.
+    // 7. Return the updated video with a success response.
+
+    const { videoId } = req.params;
+
+    if (!videoId) {
+        throw new ApiError(400, "Video ID is missing");
+    }
+
+    const video = await Video.findById(videoId);
+
+    if (!video) {
+        throw new ApiError(404, "Video does not exist");
+    }
+
+    if (!video.owner.equals(req.user._id)) {
+        throw new ApiError(403, "Access denied: You do not have permission to toggle the publish status");
+    }
+
+    video.isPublished = !video.isPublished;
+
+    const togglePublishVideo = await video.save();
+
+    if (!togglePublishVideo) {
+        throw new ApiError(500, "Something went wrong while toggling the publish status");
+    }
+
+    return res.status(200).json(
+        new ApiResponse(
+            200,
+            togglePublishVideo,
+            "Successfully toggled the publish status"
+        )
+    );
+});
+export {publishVideo, getVideoById, getAllVideos, updateVideo, deleteVideo, togglePublishStatus};
