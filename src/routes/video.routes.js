@@ -2,7 +2,7 @@ import { Router } from "express";
 import { upload } from "../middlewares/multer.middleware.js";
 import { verifyJWT } from "../middlewares/auth.middleware.js";
 import { optionalVerifyJWT } from "../middlewares/optionalAuth.middleware.js";
-import { publishVideo, getVideoById, getAllVideos, updateVideo, updateThumbnail ,deleteVideo, togglePublishStatus } from "../controllers/video.controller.js";
+import { publishVideo, getVideoById, getAllVideos, updateVideo, updateThumbnail, deleteVideo, togglePublishStatus } from "../controllers/video.controller.js";
 
 const router = Router();
 

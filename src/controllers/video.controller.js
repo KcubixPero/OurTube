@@ -54,9 +54,9 @@ const publishVideo = asyncHandler(async (req, res) => {
         throw new ApiError(500, "Failed to save video");
     }
 
-    return res.status(200).json(
+    return res.status(201).json(
         new ApiResponse(
-            200,
+            201,
             video,
             "Video uploaded successfully!"
         )
