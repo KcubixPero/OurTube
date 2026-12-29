@@ -3,8 +3,6 @@ import {ApiError} from '../utils/ApiError.js';
 import {Video} from '../models/video.model.js';
 import {ApiResponse} from '../utils/ApiResponse.js';
 import {uploadOnCloudinary, deleteFromCloudinary} from '../utils/cloudinary.js';
-import jwt from 'jsonwebtoken';
-import fs from 'fs';
 
 const publishVideo = asyncHandler(async (req, res) => {
     // 1)Get video details 
@@ -179,6 +177,75 @@ const updateVideo = asyncHandler(async(req,res) => {
     );
 });
 
+const updateThumbnail = asyncHandler(async(req,res) => {
+    // 1) Extract videoId from req.params and validate it
+    // 2) Extract thumbnail from req.body and validate it
+    // 3) Find the video in MongoDB using findById
+    // 4) Check whether the video exists
+    // 5) Verify that the logged-in user owns the video; otherwise, throw a 403 error.
+    // 6) Upload the new thumbnail in cloudinary using uploadOnCloudinary and delete the old one using deleteFromCloudinary
+    // 7) Update the url in MongoDB using findByIdAndUpdate
+    // 8) Return the update video with a success response
+
+    const { videoId } = req.params;
+
+    if(!videoId){
+        throw new ApiError(400, "Video ID is missing");
+    }
+
+    const thumbnailLocalPath = req.files?.thumbnail?.[0]?.path;
+
+    if(!thumbnailLocalPath){
+        throw new ApiError(400, "Thumbnail is required");
+    }
+
+    const video = await Video.findById(videoId);
+
+    if(!video){
+        throw new ApiError(404, "Video does not exist");
+    }
+
+    if(!video.owner.equals(req.user._id)){
+        throw new ApiError(403, "Access denied: You do not have the permission to update the thumbnail of the video");
+    }
+
+    const oldThumbnailPublicId = video.thumbnailPublicId;
+    const thumbnail = await uploadOnCloudinary(thumbnailLocalPath);
+    
+    if(!thumbnail.url) {
+        throw new ApiError(400, "Failed to upload the thumbnail");
+    }
+    
+    const updatedThumbnailVideo = await Video.findByIdAndUpdate(
+        videoId,
+        {
+            $set: 
+            {
+                thumbnail: thumbnail.url,
+                thumbnailPublicId: thumbnail.public_id
+            }
+        },
+        {
+            new: true,
+            runValidators: true
+        }
+    )
+    
+    if(oldThumbnailPublicId){
+        await deleteFromCloudinary(oldThumbnailPublicId);
+    }
+
+    return res.
+    status(200).
+    json(
+        new ApiResponse(
+            200,
+            updatedThumbnailVideo,
+            "Thumbnail updated successfully"
+        )
+    );
+});
+
 const deleteVideo = asyncHandler(async (req, res) => {
     // 1. Extract videoId from req.params and validate it.
     // 2. Find the video in the database.
@@ -276,4 +343,4 @@ const togglePublishStatus = asyncHandler(async (req, res) => {
         )
     );
 });
-export {publishVideo, getVideoById, getAllVideos, updateVideo, deleteVideo, togglePublishStatus};
+export {publishVideo, getVideoById, getAllVideos, updateVideo, updateThumbnail, deleteVideo, togglePublishStatus};
