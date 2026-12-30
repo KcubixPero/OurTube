@@ -20,7 +20,6 @@ router.route("/register").post(
 router.route("/login").post(loginUser);
 
 //secured routes
-
 router.route("/logout").post(verifyJWT, logoutUser);
 router.route("/refresh-token").post(refreshAcessToken);
 router.route("/change-password").patch(verifyJWT, changePassword);
