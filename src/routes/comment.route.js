@@ -4,9 +4,10 @@ import { verifyJWT } from "../middlewares/auth.middleware.js";
 
 const router = Router();
 
-router.route("/getVideoComments/:videoId").get(getVideoComments);
+// Public routes
+router.route("/video/:videoId").get(getVideoComments);
 
-//secured routes
-router.route("/comment/:videoId").post(verifyJWT, addComment);
-router.route("/update/:commentId").patch(verifyJWT, updateComment);
-router.route("/delete/:commentId").delete(verifyJWT, deleteComment);
+// Secured routes
+router.route("/video/:videoId").post(verifyJWT, addComment);
+router.route("/:commentId").patch(verifyJWT, updateComment);
+router.route("/:commentId").delete(verifyJWT, deleteComment);

@@ -3,6 +3,7 @@ import {ApiError} from '../utils/ApiError.js';
 import {Video} from '../models/video.model.js';
 import {ApiResponse} from '../utils/ApiResponse.js';
 import {uploadOnCloudinary, deleteFromCloudinary} from '../utils/cloudinary.js';
+import { User } from '../models/user.model.js';
 
 const publishVideo = asyncHandler(async (req, res) => {
     // 1)Get video details 
@@ -64,7 +65,6 @@ const publishVideo = asyncHandler(async (req, res) => {
 });
 
 const getVideoById = asyncHandler(async (req, res) => {
-
     // 1) Validate video ID
     // 2) Fetch video from database
     // 3) Check access permissions for unpublished videos
@@ -112,6 +112,43 @@ const getAllVideos = asyncHandler(async(req,res) => {
             200,
             videos,
             "Fetched all published videos"
+        )
+    );
+});
+
+const getUserChannelVideos = asyncHandler(async (req, res) => {
+    // 1. Extract userId from req.params and validate it.
+    // 2. Check whether the user exists in the database.
+    // 3. Fetch all published videos belonging to that user.
+    // 4. Populate the owner's relevant details.
+    // 5. Return the videos with a success response.
+
+    const {userId} = req.params;
+
+    if (!userId) {
+        throw new ApiError(400, "User ID is missing");
+    }
+
+    const user = await User.findById(userId);
+
+    if (!user) {
+        throw new ApiError(404, "User does not exist");
+    }
+
+    const videos = await Video.find(
+        {
+        owner: userId,
+        isPublished: true
+        }
+    ).populate("owner", "username fullName avatar");
+
+    return res.
+    status(200).
+    json(
+        new ApiResponse(
+            200,
+            videos,
+            "All videos of the user fetched successfully"
         )
     );
 });
@@ -343,4 +380,4 @@ const togglePublishStatus = asyncHandler(async (req, res) => {
         )
     );
 });
-export {publishVideo, getVideoById, getAllVideos, updateVideo, updateThumbnail, deleteVideo, togglePublishStatus};
+export {publishVideo, getVideoById, getAllVideos, getUserChannelVideos, updateVideo, updateThumbnail, deleteVideo, togglePublishStatus};

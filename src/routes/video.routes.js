@@ -2,14 +2,17 @@ import { Router } from "express";
 import { upload } from "../middlewares/multer.middleware.js";
 import { verifyJWT } from "../middlewares/auth.middleware.js";
 import { optionalVerifyJWT } from "../middlewares/optionalAuth.middleware.js";
-import { publishVideo, getVideoById, getAllVideos, updateVideo, updateThumbnail, deleteVideo, togglePublishStatus } from "../controllers/video.controller.js";
+import { publishVideo, getVideoById, getAllVideos, getUserChannelVideos, updateVideo, updateThumbnail, deleteVideo, togglePublishStatus } from "../controllers/video.controller.js";
 
 const router = Router();
 
-router.route("/getAllVideos").get(getAllVideos);
+// Public routes
+router.route("/").get(getAllVideos);
+router.route("/user/:userId").get(getUserChannelVideos);
+router.route("/:videoId").get(optionalVerifyJWT, getVideoById);
 
-//secured routes
-router.route("/publishVideo").post(
+// Secured routes
+router.route("/").post(
     verifyJWT,
     upload.fields([
         {
@@ -24,10 +27,9 @@ router.route("/publishVideo").post(
     publishVideo
 );
 
-router.route("/v/:videoId").get(optionalVerifyJWT, getVideoById);
-router.route("/update/:videoId").patch(verifyJWT, updateVideo);
-router.route("/updateThumbnail/:videoId").patch(verifyJWT, updateThumbnail);
-router.route("/delete/:videoId").delete(verifyJWT, deleteVideo);
-router.route("/publishStatus/:videoId").patch(verifyJWT, togglePublishStatus);
+router.route("/:videoId").patch(verifyJWT, updateVideo);
+router.route("/:videoId").delete(verifyJWT, deleteVideo);
+router.route("/:videoId/thumbnail").patch(verifyJWT,upload.single("thumbnail"),updateThumbnail);
+router.route("/:videoId/publish").patch(verifyJWT,togglePublishStatus);
 
 export default router;
