@@ -64,13 +64,13 @@ const publishVideo = asyncHandler(async (req, res) => {
     );
 });
 
+
 const getVideoById = asyncHandler(async (req, res) => {
     // 1) Validate video ID
     // 2) Fetch video from database
     // 3) Check access permissions for unpublished videos
-    // Published videos are accessible to everyone.
-    // Unpublished videos are accessible only to their owner.
-    // 4) Return video details
+    // 4) Increment video views by 1
+    // 5) Return updated video details
 
     const { videoId } = req.params;
 
@@ -90,14 +90,25 @@ const getVideoById = asyncHandler(async (req, res) => {
         }
     }
 
+    const updatedVideo = await Video.findByIdAndUpdate(
+        videoId,
+        {
+            $inc: { views: 1 }
+        },
+        {
+            new: true
+        }
+    );
+
     return res.status(200).json(
         new ApiResponse(
             200,
-            video,
+            updatedVideo,
             "Video fetched successfully"
         )
     );
 });
+
 
 const getAllVideos = asyncHandler(async(req,res) => {
     // 1) Fetch all published videos
